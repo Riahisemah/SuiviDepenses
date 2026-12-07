@@ -199,3 +199,6 @@ La note de conception A2 liste plusieurs points ouverts, repris ici tels quels :
 
 MIT.
 "# projet-test" 
+## ✅ US-01 — Saisir une dépense
+
+Cette branche implémente la user story US-01 (saisie d'une dépense).
