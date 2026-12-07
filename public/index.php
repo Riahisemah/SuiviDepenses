@@ -2,13 +2,14 @@
 
 declare(strict_types=1);
 
+use SuiviDepenses\Entity\CatalogueCategories;
 use SuiviDepenses\Entity\Expense;
 use SuiviDepenses\Exception\ExpenseNotFoundException;
 use SuiviDepenses\Exception\StorageException;
 use SuiviDepenses\Exception\ValidationException;
 use SuiviDepenses\Repository\ExpenseRepository;
 use SuiviDepenses\Service\ExpenseService;
-use SuiviDepenses\Validator\ExpenseValidator;
+use SuiviDepenses\Validator\RegleDepense;
 
 require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
 
@@ -63,8 +64,8 @@ if (empty($_SESSION['csrf_token'])) {
 $csrfToken = (string) $_SESSION['csrf_token'];
 
 $repository = new ExpenseRepository();
-$validator = new ExpenseValidator();
-$service = new ExpenseService($repository, $validator);
+$regle = new RegleDepense();
+$service = new ExpenseService($repository, $regle);
 
 $errors = [];
 $editingId = null;
@@ -117,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $params['month'] = $month;
             }
 
-            if (in_array($categoryFilter, Expense::CATEGORIES, true)) {
+            if (CatalogueCategories::contient($categoryFilter)) {
                 $params['category'] = $categoryFilter;
             }
 
@@ -146,7 +147,7 @@ if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) !== 1) {
     $month = (new DateTimeImmutable('now'))->format('Y-m');
 }
 
-if ($categoryFilter !== '' && !in_array($categoryFilter, Expense::CATEGORIES, true)) {
+if ($categoryFilter !== '' && !CatalogueCategories::contient($categoryFilter)) {
     $categoryFilter = '';
 }
 
@@ -624,7 +625,7 @@ $formAction = $editingId !== null && $editingId !== '' ? 'update' : 'create';
                     <label for="category">Catégorie</label>
                     <select id="category" name="category" required>
                         <option value="">— Choisir une catégorie —</option>
-                        <?php foreach (Expense::CATEGORIES as $categoryName): ?>
+                        <?php foreach (CatalogueCategories::toutes() as $categoryName): ?>
                             <option value="<?= e($categoryName) ?>" <?= $formData['category'] === $categoryName ? 'selected' : '' ?>>
                                 <?= e($categoryName) ?>
                             </option>
@@ -676,7 +677,7 @@ $formAction = $editingId !== null && $editingId !== '' ? 'update' : 'create';
                     <label for="filter-category" class="muted">Catégorie</label>
                     <select id="filter-category" name="category">
                         <option value="">Toutes</option>
-                        <?php foreach (Expense::CATEGORIES as $categoryName): ?>
+                        <?php foreach (CatalogueCategories::toutes() as $categoryName): ?>
                             <option value="<?= e($categoryName) ?>" <?= $categoryFilter === $categoryName ? 'selected' : '' ?>>
                                 <?= e($categoryName) ?>
                             </option>

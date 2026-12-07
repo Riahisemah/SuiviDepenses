@@ -92,21 +92,26 @@ données réelles.
 ```text
 SuiviDépenses/
 ├── src/
-│   ├── Entity/Expense.php              # Entité métier « Depense »
+│   ├── Entity/
+│   │   ├── Expense.php                 # Entité métier « Depense »
+│   │   ├── CatalogueCategories.php     # Catégories prédéfinies (RB-03)
+│   │   └── FiltreDepenses.php          # Critères de filtrage (CMP-02)
 │   ├── Exception/
 │   │   ├── SuiviDepensesException.php  # Exception racine
 │   │   ├── ValidationException.php     # Violation de RB-01 à RB-03
 │   │   ├── ExpenseNotFoundException.php# Dépense introuvable
 │   │   └── StorageException.php        # Erreur de stockage local
-│   ├── Repository/ExpenseRepository.php# Référentiel local JSON (CMP-04)
-│   ├── Service/ExpenseService.php      # Validation + synthèses (CMP-02/03/05)
-│   └── Validator/ExpenseValidator.php  # Service de validation (CMP-02)
+│   ├── Repository/ExpenseRepository.php# Stockage local JSON (CMP-05)
+│   ├── Service/
+│   │   ├── ExpenseService.php          # Orchestration (CMP-02)
+│   │   └── Totalisateur.php            # Moteur de calcul (CMP-03)
+│   └── Validator/RegleDepense.php      # Validation métier (CMP-04)
 ├── public/
-│   └── index.php                       # Interface web (CMP-01) + graphiques
+│   └── index.php                       # Interface de saisie (CMP-01) + tableau de bord (CMP-06)
 ├── data/
 │   └── .gitkeep                        # expenses.json créé à l'exécution
 ├── tests/
-│   ├── ExpenseValidatorTest.php
+│   ├── RegleDepenseTest.php
 │   └── ExpenseServiceTest.php
 ├── composer.json
 ├── phpunit.xml.dist
@@ -118,31 +123,33 @@ SuiviDépenses/
 
 | Composant A2 | Implémentation |
 |---|---|
-| **CMP-01** Interface de saisie | `public/index.php` : formulaire d'ajout, édition et suppression, filtres, liste, totaux et graphiques. |
-| **CMP-02** Service de validation | `src/Validator/ExpenseValidator.php`, complété par les invariants du constructeur de `src/Entity/Expense.php`. |
-| **CMP-03** Service de consultation | `src/Service/ExpenseService.php` : `getTotalByMonth`, `getTotalByCategory`, `getMonthlyTotals`, `getExpenses`. |
-| **CMP-04** Référentiel local | `src/Repository/ExpenseRepository.php` : fichier `data/expenses.json`. |
-| **CMP-05** Générateur de graphique | `ExpenseService::getMonthlyTotals()` produit la série mensuelle ; `public/index.php` la transforme en jeux de données Chart.js. |
+| **CMP-01** Interface de saisie | `public/index.php` : formulaire d'ajout, d'édition et de suppression. |
+| **CMP-02** Liste des dépenses | `ExpenseService::getExpenses()` + `src/Entity/FiltreDepenses.php` + affichage/filtres dans `public/index.php`. |
+| **CMP-03** Moteur de calcul | `src/Service/Totalisateur.php` : `calculerMensuel`, `calculerParCategorie`, `calculerSeriesMensuelles`. |
+| **CMP-04** Validation métier | `src/Validator/RegleDepense.php`, complété par les invariants du constructeur de `src/Entity/Expense.php`. |
+| **CMP-05** Stockage local | `src/Repository/ExpenseRepository.php` : fichier `data/expenses.json`. |
+| **CMP-06** Tableau de bord | `public/index.php` : totaux et graphiques Chart.js alimentés par les séries du `Totalisateur`. |
 
 Correspondance avec les classes de la note de conception :
 
 - `Depense` → `SuiviDepenses\Entity\Expense` ;
-- `CategorieDepense` → liste prédéfinie `Expense::CATEGORIES` ;
-- `JournalDepenses` → `ExpenseRepository` (persistance) + `ExpenseService` (agrégation, filtrage, recalcul) ;
-- `SyntheseMensuelle` → tableaux associatifs mois → total retournés par `getMonthlyTotals()` et `getTotalByCategory()`.
+- `CatalogueCategories` → `SuiviDepenses\Entity\CatalogueCategories` (liste prédéfinie) ;
+- `RegleDepense` → `SuiviDepenses\Validator\RegleDepense` (contrôles RB-01 à RB-03) ;
+- `Totalisateur` → `SuiviDepenses\Service\Totalisateur` (agrégats mensuels et par catégorie) ;
+- `FiltreDepenses` → `SuiviDepenses\Entity\FiltreDepenses` (critères d'affichage).
 
-Flux implémenté : saisie (`CMP-01`) → validation (`CMP-02`) → écriture locale
-(`CMP-04`) → calcul des synthèses (`CMP-03`) → données du graphique (`CMP-05`)
-→ restitution dans l'interface (`CMP-01`).
+Flux implémenté : saisie (`CMP-01`) → validation (`CMP-04`) → écriture locale
+(`CMP-05`) → consultation/filtrage (`CMP-02`) → calcul des synthèses (`CMP-03`)
+→ restitution dans le tableau de bord (`CMP-06`).
 
 ## Règles métier
 
 | Règle | Mise en œuvre |
 |---|---|
-| **RB-01** Montant strictement positif | `ExpenseValidator::validateAmount()` + constructeur/setter de `Expense`. |
-| **RB-02** Date non future | `ExpenseValidator::validateDate()` + constructeur/setter de `Expense`. |
-| **RB-03** Catégorie prédéfinie | `Expense::CATEGORIES` + `ExpenseValidator::validateCategory()`. |
-| **RB-04** Recalcul après modification | Les totaux sont recalculés à la volée depuis le référentiel à chaque consultation ; aucun cache à invalider. |
+| **RB-01** Montant strictement positif | `RegleDepense::validerMontant()` + constructeur/setter de `Expense`. |
+| **RB-02** Date non future | `RegleDepense::validerDate()` + constructeur/setter de `Expense`. |
+| **RB-03** Catégorie prédéfinie | `CatalogueCategories` + `RegleDepense::validerCategorie()`. |
+| **RB-04** Recalcul après modification | `Totalisateur` recalcule les totaux à la volée depuis le référentiel à chaque consultation ; aucun cache à invalider. |
 | **RB-05** Accès aux données propres | Profil local unique : aucune authentification multi-comptes, conformément à la décision d'architecture A2. |
 
 Catégories par défaut (liste à confirmer côté métier, cf. section 8 de la note

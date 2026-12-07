@@ -6,13 +6,14 @@ namespace SuiviDepenses\Tests;
 
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
+use SuiviDepenses\Entity\CatalogueCategories;
 use SuiviDepenses\Entity\Expense;
 use SuiviDepenses\Exception\ExpenseNotFoundException;
 use SuiviDepenses\Exception\StorageException;
 use SuiviDepenses\Exception\ValidationException;
 use SuiviDepenses\Repository\ExpenseRepository;
 use SuiviDepenses\Service\ExpenseService;
-use SuiviDepenses\Validator\ExpenseValidator;
+use SuiviDepenses\Validator\RegleDepense;
 
 /**
  * Tests unitaires du service applicatif et du référentiel local.
@@ -156,7 +157,7 @@ final class ExpenseServiceTest extends TestCase
 
         $totals = $service->getTotalByCategory('2024-01');
 
-        self::assertCount(count(Expense::CATEGORIES), $totals);
+        self::assertCount(count(CatalogueCategories::CATEGORIES), $totals);
         self::assertEqualsWithDelta(35.0, $totals['Alimentation'], 0.0001);
         self::assertEqualsWithDelta(20.0, $totals['Transport'], 0.0001);
         self::assertEqualsWithDelta(0.0, $totals['Logement'], 0.0001);
@@ -270,7 +271,7 @@ final class ExpenseServiceTest extends TestCase
     {
         return new ExpenseService(
             new ExpenseRepository($this->filePath),
-            new ExpenseValidator()
+            new RegleDepense()
         );
     }
 

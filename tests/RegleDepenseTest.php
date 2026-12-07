@@ -6,108 +6,108 @@ namespace SuiviDepenses\Tests;
 
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
-use SuiviDepenses\Entity\Expense;
+use SuiviDepenses\Entity\CatalogueCategories;
 use SuiviDepenses\Exception\ValidationException;
-use SuiviDepenses\Validator\ExpenseValidator;
+use SuiviDepenses\Validator\RegleDepense;
 
 /**
- * Tests unitaires du service de validation (CMP-02, RB-01 à RB-03).
+ * Tests unitaires de la classe métier RegleDepense (CMP-04, RB-01 à RB-03).
  */
-final class ExpenseValidatorTest extends TestCase
+final class RegleDepenseTest extends TestCase
 {
-    private ExpenseValidator $validator;
+    private RegleDepense $regle;
 
     protected function setUp(): void
     {
-        $this->validator = new ExpenseValidator();
+        $this->regle = new RegleDepense();
     }
 
     public function testValidAmountWithFrenchCommaIsNormalized(): void
     {
-        self::assertSame(12.5, $this->validator->validateAmount('12,50'));
+        self::assertSame(12.5, $this->regle->validerMontant('12,50'));
     }
 
     public function testAmountWithThousandSeparatorsIsAccepted(): void
     {
-        self::assertSame(1234.56, $this->validator->validateAmount('1 234,56'));
+        self::assertSame(1234.56, $this->regle->validerMontant('1 234,56'));
     }
 
     public function testZeroAmountIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateAmount(0);
+        $this->regle->validerMontant(0);
     }
 
     public function testNegativeAmountIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateAmount(-10.5);
+        $this->regle->validerMontant(-10.5);
     }
 
     public function testNonNumericAmountIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateAmount('beaucoup');
+        $this->regle->validerMontant('beaucoup');
     }
 
     public function testTodayDateIsAccepted(): void
     {
         $today = (new DateTimeImmutable('today'))->format('Y-m-d');
 
-        self::assertSame($today, $this->validator->validateDate($today)->format('Y-m-d'));
+        self::assertSame($today, $this->regle->validerDate($today)->format('Y-m-d'));
     }
 
     public function testPastDateIsAccepted(): void
     {
-        self::assertSame('2024-01-15', $this->validator->validateDate('2024-01-15')->format('Y-m-d'));
+        self::assertSame('2024-01-15', $this->regle->validerDate('2024-01-15')->format('Y-m-d'));
     }
 
     public function testFutureDateIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateDate((new DateTimeImmutable('+1 day'))->format('Y-m-d'));
+        $this->regle->validerDate((new DateTimeImmutable('+1 day'))->format('Y-m-d'));
     }
 
     public function testInvalidDateFormatIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateDate('15/01/2024');
+        $this->regle->validerDate('15/01/2024');
     }
 
     public function testImpossibleDateIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateDate('2024-02-30');
+        $this->regle->validerDate('2024-02-30');
     }
 
     public function testKnownCategoryIsAccepted(): void
     {
-        $category = Expense::CATEGORIES[0];
+        $category = CatalogueCategories::CATEGORIES[0];
 
-        self::assertSame($category, $this->validator->validateCategory($category));
+        self::assertSame($category, $this->regle->validerCategorie($category));
     }
 
     public function testUnknownCategoryIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateCategory('Voyages intergalactiques');
+        $this->regle->validerCategorie('Voyages intergalactiques');
     }
 
     public function testEmptyLabelIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateLabel('   ');
+        $this->regle->validerLibelle('   ');
     }
 
     public function testTooLongLabelIsRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validateLabel(str_repeat('a', 121));
+        $this->regle->validerLibelle(str_repeat('a', 121));
     }
 
     public function testCompleteValidPayloadIsAccepted(): void
     {
-        $this->validator->validate([
+        $this->regle->valider([
             'amount' => '49,90',
             'date' => '2024-06-01',
             'category' => 'Alimentation',
@@ -120,6 +120,6 @@ final class ExpenseValidatorTest extends TestCase
     public function testMissingFieldsAreRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->validator->validate(['amount' => '10']);
+        $this->regle->valider(['amount' => '10']);
     }
 }

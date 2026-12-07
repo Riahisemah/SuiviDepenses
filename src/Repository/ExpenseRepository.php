@@ -11,10 +11,10 @@ use SuiviDepenses\Exception\StorageException;
 use SuiviDepenses\Exception\ValidationException;
 
 /**
- * Référentiel local — composant CMP-04 de la note de conception.
+ * Stockage local — composant CMP-05 de la note de conception.
  *
  * Persiste les dépenses dans un fichier JSON local (data/expenses.json),
- * conformément à la décision d'architecture « stockage local embarqué ».
+ * conformément à la décision d'architecture « stockage local sur l'appareil ».
  * Aucune base de données externe ni connexion réseau n'est utilisée.
  */
 final class ExpenseRepository

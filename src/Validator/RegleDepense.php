@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace SuiviDepenses\Validator;
 
 use DateTimeImmutable;
-use SuiviDepenses\Entity\Expense;
+use SuiviDepenses\Entity\CatalogueCategories;
 use SuiviDepenses\Exception\ValidationException;
 
 /**
- * Service de validation — composant CMP-02 de la note de conception.
+ * RegleDepense — classe métier « RegleDepense » de la note de conception.
  *
- * Vérifie le montant (RB-01), la date (RB-02), la catégorie (RB-03) et le
- * libellé avant tout enregistrement. Toutes les méthodes de validation
- * renvoient la valeur normalisée afin que le service puisse construire une
- * entité sûre sans re-parser les données brutes.
+ * Composant CMP-04 « Validation métier » : vérifie le montant (RB-01), la date
+ * (RB-02), la catégorie (RB-03) et le libellé avant tout enregistrement. Toutes
+ * les méthodes renvoient la valeur normalisée afin que le service puisse
+ * construire une entité sûre sans re-parser les données brutes.
  */
-final class ExpenseValidator
+final class RegleDepense
 {
     /** Longueur maximale autorisée pour le libellé. */
     private const LABEL_MAX_LENGTH = 120;
@@ -28,12 +28,12 @@ final class ExpenseValidator
      *
      * @throws ValidationException Si au moins une règle métier n'est pas respectée.
      */
-    public function validate(array $data): void
+    public function valider(array $data): void
     {
-        $this->validateAmount($data['amount'] ?? null);
-        $this->validateDate($data['date'] ?? null);
-        $this->validateCategory($data['category'] ?? null);
-        $this->validateLabel($data['label'] ?? null);
+        $this->validerMontant($data['amount'] ?? null);
+        $this->validerDate($data['date'] ?? null);
+        $this->validerCategorie($data['category'] ?? null);
+        $this->validerLibelle($data['label'] ?? null);
     }
 
     /**
@@ -41,35 +41,35 @@ final class ExpenseValidator
      *
      * Accepte les formats français courants : « 12,50 », « 1 234,56 ».
      *
-     * @param mixed $amount Valeur brute issue du formulaire ou du stockage.
+     * @param mixed $montant Valeur brute issue du formulaire ou du stockage.
      *
      * @return float Montant arrondi à deux décimales.
      *
      * @throws ValidationException Si la valeur n'est pas un nombre strictement positif.
      */
-    public function validateAmount(mixed $amount): float
+    public function validerMontant(mixed $montant): float
     {
-        if ($amount === null || $amount === '') {
+        if ($montant === null || $montant === '') {
             throw new ValidationException('Le montant est obligatoire (RB-01).');
         }
 
-        if (is_string($amount)) {
-            $amount = trim($amount);
-            $amount = str_replace(["\u{00A0}", ' '], '', $amount);
-            $amount = str_replace(',', '.', $amount);
+        if (is_string($montant)) {
+            $montant = trim($montant);
+            $montant = str_replace(["\u{00A0}", ' '], '', $montant);
+            $montant = str_replace(',', '.', $montant);
         }
 
-        if (!is_numeric($amount)) {
+        if (!is_numeric($montant)) {
             throw new ValidationException('Le montant doit être un nombre (RB-01).');
         }
 
-        $value = (float) $amount;
+        $valeur = (float) $montant;
 
-        if (!is_finite($value) || $value <= 0.0) {
+        if (!is_finite($valeur) || $valeur <= 0.0) {
             throw new ValidationException('Le montant doit être un nombre strictement positif (RB-01).');
         }
 
-        return round($value, 2);
+        return round($valeur, 2);
     }
 
     /**
@@ -84,92 +84,92 @@ final class ExpenseValidator
      *
      * @throws ValidationException Si le format est invalide ou si la date est future.
      */
-    public function validateDate(mixed $date): DateTimeImmutable
+    public function validerDate(mixed $date): DateTimeImmutable
     {
         if ($date instanceof DateTimeImmutable) {
-            $value = $date;
+            $valeur = $date;
         } elseif ($date instanceof \DateTime) {
-            $value = DateTimeImmutable::createFromMutable($date);
+            $valeur = DateTimeImmutable::createFromMutable($date);
         } elseif (is_string($date)) {
-            $raw = trim($date);
-            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $raw);
-            $errors = DateTimeImmutable::getLastErrors();
+            $brut = trim($date);
+            $analyse = DateTimeImmutable::createFromFormat('!Y-m-d', $brut);
+            $erreurs = DateTimeImmutable::getLastErrors();
 
-            $hasErrors = $errors !== false
-                && ((int) $errors['warning_count'] > 0 || (int) $errors['error_count'] > 0);
+            $aDesErreurs = $erreurs !== false
+                && ((int) $erreurs['warning_count'] > 0 || (int) $erreurs['error_count'] > 0);
 
-            if ($parsed === false || $hasErrors || $parsed->format('Y-m-d') !== $raw) {
+            if ($analyse === false || $aDesErreurs || $analyse->format('Y-m-d') !== $brut) {
                 throw new ValidationException('La date doit être une date valide au format AAAA-MM-JJ (RB-02).');
             }
 
-            $value = $parsed;
+            $valeur = $analyse;
         } else {
             throw new ValidationException('La date est obligatoire au format AAAA-MM-JJ (RB-02).');
         }
 
-        $normalized = $value->setTime(0, 0);
-        $today = (new DateTimeImmutable('today'))->setTime(0, 0);
+        $normalisee = $valeur->setTime(0, 0);
+        $aujourdhui = (new DateTimeImmutable('today'))->setTime(0, 0);
 
-        if ($normalized > $today) {
+        if ($normalisee > $aujourdhui) {
             throw new ValidationException('La date de la dépense ne peut pas être dans le futur (RB-02).');
         }
 
-        return $normalized;
+        return $normalisee;
     }
 
     /**
      * Valide une catégorie (RB-03).
      *
-     * @param mixed $category Valeur brute issue du formulaire ou du stockage.
+     * @param mixed $categorie Valeur brute issue du formulaire ou du stockage.
      *
      * @return string Catégorie normalisée (sans espaces superflus).
      *
      * @throws ValidationException Si la catégorie n'appartient pas à la liste prédéfinie.
      */
-    public function validateCategory(mixed $category): string
+    public function validerCategorie(mixed $categorie): string
     {
-        if (!is_string($category)) {
+        if (!is_string($categorie)) {
             throw new ValidationException('La catégorie est obligatoire (RB-03).');
         }
 
-        $normalized = trim($category);
+        $normalisee = trim($categorie);
 
-        if ($normalized === '' || !in_array($normalized, Expense::CATEGORIES, true)) {
+        if ($normalisee === '' || !CatalogueCategories::contient($normalisee)) {
             throw new ValidationException('La catégorie doit appartenir à la liste prédéfinie (RB-03).');
         }
 
-        return $normalized;
+        return $normalisee;
     }
 
     /**
      * Valide un libellé.
      *
-     * @param mixed $label Valeur brute issue du formulaire ou du stockage.
+     * @param mixed $libelle Valeur brute issue du formulaire ou du stockage.
      *
      * @return string Libellé normalisé (sans espaces superflus).
      *
      * @throws ValidationException Si le libellé est vide ou dépasse 120 caractères.
      */
-    public function validateLabel(mixed $label): string
+    public function validerLibelle(mixed $libelle): string
     {
-        if (!is_string($label)) {
+        if (!is_string($libelle)) {
             throw new ValidationException('Le libellé de la dépense est obligatoire.');
         }
 
-        $normalized = trim($label);
-        $length = function_exists('mb_strlen') ? mb_strlen($normalized, 'UTF-8') : strlen($normalized);
+        $normalise = trim($libelle);
+        $longueur = function_exists('mb_strlen') ? mb_strlen($normalise, 'UTF-8') : strlen($normalise);
 
-        if ($length === 0) {
+        if ($longueur === 0) {
             throw new ValidationException('Le libellé de la dépense est obligatoire.');
         }
 
-        if ($length > self::LABEL_MAX_LENGTH) {
+        if ($longueur > self::LABEL_MAX_LENGTH) {
             throw new ValidationException(sprintf(
                 'Le libellé ne peut pas dépasser %d caractères.',
                 self::LABEL_MAX_LENGTH
             ));
         }
 
-        return $normalized;
+        return $normalise;
     }
 }
