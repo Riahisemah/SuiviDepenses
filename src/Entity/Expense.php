@@ -8,34 +8,25 @@ use DateTimeImmutable;
 use SuiviDepenses\Exception\ValidationException;
 
 /**
- * Dépense — classe métier « Depense » de la note de conception (REV-0009).
+ * Dépense — implémentation de la classe métier « Depense » de la note de conception.
  *
  * Porte l'unité de suivi : identifiant, montant, date, catégorie et libellé.
  * Les invariants métier RB-01 (montant > 0), RB-02 (date non future) et
  * RB-03 (catégorie prédéfinie) sont contrôlés dès le constructeur et à chaque
- * modification via les setters.
+ * modification via les setters. La liste des catégories autorisées est détenue
+ * par le catalogue métier {@see CatalogueCategories} (CMP-04 / CMP-05).
  */
 final class Expense
 {
     /**
-     * Liste prédéfinie des catégories autorisées (RB-03, CMP-02 / CMP-04).
+     * Liste prédéfinie des catégories autorisées (RB-03).
      *
-     * La note de conception laisse la liste exacte « à confirmer » ; cette liste
-     * constitue donc la valeur par défaut du profil local unique.
+     * Alias de compatibilité vers le catalogue métier ; la source de vérité est
+     * désormais {@see CatalogueCategories::CATEGORIES}.
      *
      * @var list<string>
      */
-    public const CATEGORIES = [
-        'Alimentation',
-        'Transport',
-        'Logement',
-        'Loisirs',
-        'Santé',
-        'Éducation',
-        'Vêtements',
-        'Abonnements',
-        'Autres',
-    ];
+    public const CATEGORIES = CatalogueCategories::CATEGORIES;
 
     /** Longueur maximale autorisée pour le libellé. */
     private const LABEL_MAX_LENGTH = 120;
@@ -255,7 +246,7 @@ final class Expense
      */
     private function assertValidCategory(string $category): void
     {
-        if (!in_array($category, self::CATEGORIES, true)) {
+        if (!CatalogueCategories::contient($category)) {
             throw new ValidationException('La catégorie doit appartenir à la liste prédéfinie (RB-03).');
         }
     }

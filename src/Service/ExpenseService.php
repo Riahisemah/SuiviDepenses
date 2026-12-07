@@ -6,29 +6,39 @@ namespace SuiviDepenses\Service;
 
 use DateTimeImmutable;
 use SuiviDepenses\Entity\Expense;
+use SuiviDepenses\Entity\FiltreDepenses;
 use SuiviDepenses\Exception\ExpenseNotFoundException;
 use SuiviDepenses\Exception\ValidationException;
 use SuiviDepenses\Repository\ExpenseRepository;
-use SuiviDepenses\Validator\ExpenseValidator;
+use SuiviDepenses\Validator\RegleDepense;
 
 /**
- * Service applicatif — composants CMP-02, CMP-03 et CMP-05 de la note de conception.
+ * Service applicatif — orchestre les composants de la note de conception.
  *
- * Orchestre la validation, l'écriture locale et le calcul des synthèses.
+ * - CMP-02 « Liste des dépenses » : filtrage et consultation ;
+ * - CMP-03 « Moteur de calcul » : délègue au {@see Totalisateur} ;
+ * - CMP-04 « Validation métier » : délègue à {@see RegleDepense} ;
+ * - CMP-05 « Stockage local » : s'appuie sur {@see ExpenseRepository}.
+ *
  * Les totaux sont recalculés à la volée depuis le référentiel local à chaque
  * consultation : RB-04 est donc satisfaite après chaque ajout, modification ou
  * suppression, sans cache intermédiaire à invalider.
  */
 final class ExpenseService
 {
+    private readonly Totalisateur $totalisateur;
+
     /**
-     * @param ExpenseRepository $repository Référentiel local (CMP-04).
-     * @param ExpenseValidator  $validator  Service de validation (CMP-02).
+     * @param ExpenseRepository $repository   Stockage local (CMP-05).
+     * @param RegleDepense      $regle        Validation métier (CMP-04).
+     * @param Totalisateur|null $totalisateur  Moteur de calcul (CMP-03), construit si absent.
      */
     public function __construct(
         private readonly ExpenseRepository $repository,
-        private readonly ExpenseValidator $validator
+        private readonly RegleDepense $regle,
+        ?Totalisateur $totalisateur = null
     ) {
+        $this->totalisateur = $totalisateur ?? new Totalisateur($repository);
     }
 
     /**
@@ -44,10 +54,10 @@ final class ExpenseService
     {
         $expense = new Expense(
             $this->generateUuid(),
-            $this->validator->validateAmount($data['amount'] ?? null),
-            $this->validator->validateDate($data['date'] ?? null),
-            $this->validator->validateCategory($data['category'] ?? null),
-            $this->validator->validateLabel($data['label'] ?? null)
+            $this->regle->validerMontant($data['amount'] ?? null),
+            $this->regle->validerDate($data['date'] ?? null),
+            $this->regle->validerCategorie($data['category'] ?? null),
+            $this->regle->validerLibelle($data['label'] ?? null)
         );
 
         $this->repository->save($expense);
@@ -56,7 +66,7 @@ final class ExpenseService
     }
 
     /**
-     * Valide puis met à jour une dépense existante (US-03 / UC-04).
+     * Valide puis met à jour une dépense existante (UC-04).
      *
      * @param string               $id   Identifiant de la dépense à modifier.
      * @param array<string, mixed> $data Nouvelles données : amount, date, category, label.
@@ -74,10 +84,10 @@ final class ExpenseService
             throw new ExpenseNotFoundException('La dépense à modifier est introuvable.');
         }
 
-        $expense->setAmount($this->validator->validateAmount($data['amount'] ?? null));
-        $expense->setDate($this->validator->validateDate($data['date'] ?? null));
-        $expense->setCategory($this->validator->validateCategory($data['category'] ?? null));
-        $expense->setLabel($this->validator->validateLabel($data['label'] ?? null));
+        $expense->setAmount($this->regle->validerMontant($data['amount'] ?? null));
+        $expense->setDate($this->regle->validerDate($data['date'] ?? null));
+        $expense->setCategory($this->regle->validerCategorie($data['category'] ?? null));
+        $expense->setLabel($this->regle->validerLibelle($data['label'] ?? null));
 
         $this->repository->update($expense);
 
@@ -85,7 +95,7 @@ final class ExpenseService
     }
 
     /**
-     * Supprime une dépense existante (US-03 / UC-05).
+     * Supprime une dépense existante (UC-05).
      *
      * @param string $id Identifiant de la dépense à supprimer.
      *
@@ -99,8 +109,8 @@ final class ExpenseService
     /**
      * Retourne les dépenses filtrées (US-02 / UC-03).
      *
-     * Les filtres s'appliquent côté consultation sur le jeu local courant,
-     * conformément à l'hypothèse de la note de conception.
+     * Le filtrage s'appuie sur la classe métier {@see FiltreDepenses} et
+     * s'applique sur le jeu local courant.
      *
      * @param array{month?: string|null, category?: string|null} $filters
      *        `month` au format AAAA-MM et/ou `category` de la liste prédéfinie.
@@ -116,30 +126,27 @@ final class ExpenseService
 
         if ($month !== null && $month !== '') {
             $this->assertValidMonth((string) $month);
+            $month = (string) $month;
+        } else {
+            $month = null;
         }
 
         if ($category !== null && $category !== '') {
-            $this->validator->validateCategory($category);
+            $category = $this->regle->validerCategorie($category);
+        } else {
+            $category = null;
         }
+
+        $filtre = new FiltreDepenses($month, $category);
 
         return array_values(array_filter(
             $this->repository->findAll(),
-            static function (Expense $expense) use ($month, $category): bool {
-                if (is_string($month) && $month !== '' && $expense->getDate()->format('Y-m') !== $month) {
-                    return false;
-                }
-
-                if (is_string($category) && $category !== '' && $expense->getCategory() !== $category) {
-                    return false;
-                }
-
-                return true;
-            }
+            static fn (Expense $expense): bool => $filtre->correspond($expense)
         ));
     }
 
     /**
-     * Calcule le total des dépenses pour un mois donné (US-02 / UC-02).
+     * Calcule le total des dépenses pour un mois donné (US-03 / UC-06).
      *
      * @param string $month Mois au format AAAA-MM.
      *
@@ -149,19 +156,11 @@ final class ExpenseService
      */
     public function getTotalByMonth(string $month): float
     {
-        $this->assertValidMonth($month);
-
-        $total = 0.0;
-
-        foreach ($this->getExpenses(['month' => $month]) as $expense) {
-            $total += $expense->getAmount();
-        }
-
-        return round($total, 2);
+        return $this->totalisateur->calculerMensuel($month);
     }
 
     /**
-     * Calcule le total des dépenses par catégorie (US-02 / UC-02).
+     * Calcule le total des dépenses par catégorie (US-03 / UC-06).
      *
      * @param string|null $month Mois AAAA-MM à filtrer, ou null pour toutes les périodes.
      *
@@ -172,28 +171,11 @@ final class ExpenseService
      */
     public function getTotalByCategory(?string $month = null): array
     {
-        $filters = [];
-
-        if ($month !== null && $month !== '') {
-            $this->assertValidMonth($month);
-            $filters['month'] = $month;
-        }
-
-        /** @var array<string, float> $totals */
-        $totals = array_fill_keys(Expense::CATEGORIES, 0.0);
-
-        foreach ($this->getExpenses($filters) as $expense) {
-            $totals[$expense->getCategory()] += $expense->getAmount();
-        }
-
-        return array_map(
-            static fn (float $total): float => round($total, 2),
-            $totals
-        );
+        return $this->totalisateur->calculerParCategorie($month);
     }
 
     /**
-     * Construit les séries mensuelles du graphique (CMP-05).
+     * Construit les séries mensuelles du graphique (CMP-06).
      *
      * @param int $months Nombre de mois à retourner, mois courant inclus (1 à 36).
      *
@@ -203,32 +185,7 @@ final class ExpenseService
      */
     public function getMonthlyTotals(int $months = 6): array
     {
-        if ($months < 1 || $months > 36) {
-            throw new ValidationException('Le nombre de mois doit être compris entre 1 et 36.');
-        }
-
-        $cursor = (new DateTimeImmutable('first day of this month'))->modify(sprintf('-%d months', $months - 1));
-
-        /** @var array<string, float> $totals */
-        $totals = [];
-
-        for ($index = 0; $index < $months; $index++) {
-            $totals[$cursor->format('Y-m')] = 0.0;
-            $cursor = $cursor->modify('+1 month');
-        }
-
-        foreach ($this->repository->findAll() as $expense) {
-            $key = $expense->getDate()->format('Y-m');
-
-            if (array_key_exists($key, $totals)) {
-                $totals[$key] += $expense->getAmount();
-            }
-        }
-
-        return array_map(
-            static fn (float $total): float => round($total, 2),
-            $totals
-        );
+        return $this->totalisateur->calculerSeriesMensuelles($months);
     }
 
     /**
@@ -240,23 +197,11 @@ final class ExpenseService
      */
     public function getAvailableMonths(): array
     {
-        /** @var array<string, true> $months */
-        $months = [];
-
-        foreach ($this->repository->findAll() as $expense) {
-            $months[$expense->getDate()->format('Y-m')] = true;
-        }
-
-        $months[(new DateTimeImmutable('now'))->format('Y-m')] = true;
-
-        $available = array_keys($months);
-        rsort($available);
-
-        return array_values($available);
+        return $this->totalisateur->listerMoisDisponibles();
     }
 
     /**
-     * @throws ValidationException Si le mois n'est pas au format AAAA-MM ou est impossible.
+     * @throws ValidationException Si le mois n'est pas au format AAAA-MM.
      */
     private function assertValidMonth(string $month): void
     {
