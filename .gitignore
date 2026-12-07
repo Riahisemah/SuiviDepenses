@@ -1,0 +1,21 @@
+# Dépendances installées par Composer
+/vendor/
+
+# Fichiers JSON générés à l'exécution (le stockage local des dépenses)
+*.json
+!composer.json
+!composer.lock
+/data/*.json
+!data/.gitkeep
+
+# Cache et rapports PHPUnit
+/.phpunit.cache/
+/.phpunit.result.cache
+/coverage/
+
+# Environnements de développement
+/.idea/
+/.vscode/
+*.log
+.DS_Store
+Thumbs.db

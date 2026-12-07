@@ -1,0 +1,30 @@
+{
+    "name": "suividepenses/suividepenses",
+    "description": "Application locale de suivi des dépenses (PHP natif, stockage JSON, PHPUnit).",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "SuiviDepenses\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SuiviDepenses\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "serve": "php -S localhost:8000 -t public"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
